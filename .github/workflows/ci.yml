@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      STREAM_KEY: ci-secret
+      HLS_DIR: ${{ github.workspace }}/hls
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            ingest/package-lock.json
+            delivery/package-lock.json
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix ingest
+          npm ci --prefix delivery
+
+      - name: Start ingest and delivery
+        run: |
+          mkdir -p "$HLS_DIR"
+          nohup npm start --prefix ingest   > ingest.log   2>&1 &
+          nohup npm start --prefix delivery > delivery.log 2>&1 &
+          # wait until both are up
+          for i in $(seq 1 20); do
+            curl -sf localhost:8080/healthz && curl -sf localhost:8081/healthz && exit 0
+            sleep 1
+          done
+          echo "Services did not start"; cat ingest.log delivery.log; exit 1
+
+      - name: Run smoke test
+        run: npm test --prefix ingest
+        env:
+          STREAM_KEY: ci-secret
+
+      - name: Show service logs on failure
+        if: failure()
+        run: |
+          echo "--- ingest ---";   cat ingest.log
+          echo "--- delivery ---"; cat delivery.log
