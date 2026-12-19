@@ -1,0 +1,6 @@
+node_modules
+hls
+test
+*.log
+Dockerfile
+.dockerignore

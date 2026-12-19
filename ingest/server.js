@@ -42,6 +42,13 @@ function startFfmpeg() {
     '-hls_list_size', PLAYLIST_SIZE,
     '-hls_flags', 'delete_segments',
     '-hls_segment_filename', path.join(HLS_DIR, 'seg_%05d.ts'),
+    '-pix_fmt', 'yuv420p',
+    '-r', '30',                                   // NEW: force steady 30 fps
+    '-c:a', 'aac', '-b:a', '128k', '-ar', '44100',
+    '-af', 'aresample=async=1:first_pts=0',       // NEW: keep audio in sync
+    '-f', 'hls',
+    '-hls_flags', 'delete_segments',
+    '-hls_start_number_source', 'epoch',          // NEW: unique segment names every broadcast
     path.join(HLS_DIR, 'stream.m3u8'),
   ];
   const ff = spawn('ffmpeg', args, { stdio: ['pipe', 'inherit', 'inherit'] });

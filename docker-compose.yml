@@ -1,0 +1,19 @@
+services:
+  ingest:
+    build: ./ingest
+    ports:
+      - "8080:8080"
+    environment:
+      STREAM_KEY: ${STREAM_KEY:-secret}
+    volumes:
+      - hls:/data/hls
+
+  delivery:
+    build: ./delivery
+    ports:
+      - "8081:8081"
+    volumes:
+      - hls:/data/hls
+
+volumes:
+  hls:
