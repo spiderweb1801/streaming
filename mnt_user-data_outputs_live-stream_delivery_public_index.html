@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+  video { width: 100%; background: #000; border-radius: 8px; }
+  #status { color: #555; }
+</style>
+</head>
+<body>
+  <h1>Live stream</h1>
+  <video id="player" controls autoplay muted playsinline></video>
+  <p id="status">Connecting…</p>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+<script>
+const video = document.getElementById('player');
+const statusEl = document.getElementById('status');
+const src = '/hls/stream.m3u8';
+
+function start() {
+  if (window.Hls && Hls.isSupported()) {
+    const hls = new Hls({ liveSyncDurationCount: 3 });
+    hls.loadSource(src);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => { statusEl.textContent = 'Live'; video.play().catch(() => {}); });
+    hls.on(Hls.Events.ERROR, (_e, data) => {
+      if (data.fatal) {
+        statusEl.textContent = 'Stream not live yet, retrying…';
+        hls.destroy();
+        setTimeout(start, 3000);
+      }
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = src; // Safari native HLS
+    statusEl.textContent = 'Live';
+  } else {
+    statusEl.textContent = 'HLS not supported in this browser';
+  }
+}
+start();
+</script>
+</body>
+</html>

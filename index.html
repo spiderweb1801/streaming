@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Broadcaster</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+  video { width: 100%; background: #000; border-radius: 8px; }
+  input, button { font-size: 1rem; padding: .5rem .8rem; margin: .5rem .5rem .5rem 0; }
+  #status { color: #555; }
+</style>
+</head>
+<body>
+  <h1>Broadcaster</h1>
+  <video id="preview" autoplay muted playsinline></video>
+  <div>
+    <input id="key" type="password" placeholder="Stream key">
+    <button id="start">Go live</button>
+    <button id="stop" disabled>Stop</button>
+  </div>
+  <p id="status">Idle</p>
+
+<script>
+const preview = document.getElementById('preview');
+const statusEl = document.getElementById('status');
+const startBtn = document.getElementById('start');
+const stopBtn = document.getElementById('stop');
+let media, recorder, ws;
+
+const setStatus = (t) => (statusEl.textContent = t);
+
+startBtn.onclick = async () => {
+  try {
+    media = await navigator.mediaDevices.getUserMedia({
+      video: { width: 1280, height: 720, frameRate: 30 },
+      audio: true,
+    });
+  } catch (e) {
+    return setStatus('Camera error: ' + e.message + ' (needs HTTPS or localhost)');
+  }
+  preview.srcObject = media;
+
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const key = encodeURIComponent(document.getElementById('key').value);
+  ws = new WebSocket(`${proto}://${location.host}/ingest?key=${key}`);
+
+  ws.onopen = () => {
+    const mime = ['video/webm;codecs=vp8,opus', 'video/webm'].find(MediaRecorder.isTypeSupported);
+    recorder = new MediaRecorder(media, { mimeType: mime, videoBitsPerSecond: 2_500_000 });
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0 && ws.readyState === WebSocket.OPEN) ws.send(e.data);
+    };
+    recorder.start(1000); // 1s chunks
+    setStatus('LIVE');
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+  };
+  ws.onclose = (e) => { setStatus('Disconnected' + (e.reason ? ': ' + e.reason : '')); stop(); };
+};
+
+function stop() {
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  if (ws && ws.readyState <= 1) ws.close();
+  if (media) media.getTracks().forEach((t) => t.stop());
+  preview.srcObject = null;
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+}
+stopBtn.onclick = stop;
+</script>
+</body>
+</html>
